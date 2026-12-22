@@ -53,6 +53,11 @@ object DataConstants {
     const val NOTES = "Notes"
     val STANDARD_FIELDS = setOf(TITLE, USER, PASSWORD, URL, NOTES)
     const val EXTRA_ENTRY_ID = "entry_id"
+    const val PASSKEY_PREFIX = "KPEX_PASSKEY_"
+    const val PK_RP = "KPEX_PASSKEY_RELYING_PARTY"
+    const val PK_USER = "KPEX_PASSKEY_USERNAME"
+    const val PK_KEY = "KPEX_PASSKEY_PRIVATE_KEY_PEM"
+    const val PK_CRED = "KPEX_PASSKEY_CREDENTIAL_ID"
     const val PASSWORD_VISIBLE_MS = 15_000L
     val SWIPE_THRESHOLD = 72.dp
     const val TWO_PI = (2.0 * Math.PI).toFloat()

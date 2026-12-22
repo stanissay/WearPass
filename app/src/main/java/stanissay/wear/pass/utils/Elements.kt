@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -181,11 +182,12 @@ fun ClickableBox(
 fun ClickableListItem(
     modifier: Modifier = Modifier,
     containerColor: Color? = null,
+    height: Dp = UiConstants.BASE_SIZE,
     onClick: () -> Unit = {},
     content: @Composable BoxScope.() -> Unit
 ) {
     ClickableBox(
-        modifier = modifier.fillMaxWidth().height(UiConstants.BASE_SIZE),
+        modifier = modifier.fillMaxWidth().height(height),
         background = containerColor?: MainColors.TRANSPARENT,
         borderColor = MaterialTheme.colorScheme.secondary,
         onClick = onClick
@@ -321,7 +323,7 @@ fun ColoredPassword(password: String) {
                 val cp = password.codePointAt(i)
                 val len = Character.charCount(cp)
 
-                val (shown, color) = when {
+                val [shown, color] = when {
                     cp == ' '.code -> "␣" to symbolColor
                     Character.isDigit(cp) -> password.substring(i, i + len) to digitColor
                     Character.isLetter(cp) -> password.substring(i, i + len) to letterColor
@@ -360,4 +362,32 @@ fun MainCheckBox(check: Boolean) {
                 else MaterialTheme.colorScheme.secondary
             )
     )
+}
+
+@Composable
+fun TagRow(tags: List<String>) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(UiConstants.SPACE),
+        verticalArrangement = Arrangement.spacedBy(UiConstants.SPACE),
+    ) {
+        tags.forEach { tag ->
+            Box(
+                modifier = Modifier.background(color = MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.extraSmall).padding(UiConstants.THICKNESS),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier.background(color = MaterialTheme.colorScheme.background, shape = MaterialTheme.shapes.extraSmall),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MainText(
+                        text = tag,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = UiConstants.SPACE)
+                    )
+                }
+            }
+        }
+    }
 }

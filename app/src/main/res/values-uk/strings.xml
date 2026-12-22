@@ -40,6 +40,7 @@
     <string name="notes">Нотатки</string>
     <string name="attachments">Вкладення</string>
     <string name="password">Пароль</string>
+    <string name="passkey">Ключ доступу</string>
 
     <string name="delete_question">Видалити сховище?</string>
     <string name="delete">Видалити</string>

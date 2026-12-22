@@ -131,12 +131,15 @@ data class GroupItem(
 )
 data class EntryItem(
     val id: String, val title: String,
-    val userName: String, val icon: IconRef, val colors: EntryColors? = null
+    val userName: String, val icon: IconRef, val colors: EntryColors? = null,
+    val tags: List<String> = emptyList(), val hasPasskey: Boolean = false
 )
 data class EntryView(
     val id: String, val title: String, val userName: String,
     val hasPassword: Boolean, val url: String, val notes: String,
-    val icon: IconRef, val customFields: List<CustomField>, val attachments: List<String>, val colors: EntryColors? = null,
+    val icon: IconRef, val colors: EntryColors? = null,
+    val customFields: List<CustomField>, val passkey: PasskeyInfo? = null, val attachments: List<String>,
+    val tags: List<String> = emptyList()
 )
 data class GroupView(
     val id: String, val name: String,
@@ -144,6 +147,7 @@ data class GroupView(
     val icon: IconRef
 )
 data class CustomField(val name: String, val value: String?, val isProtected: Boolean)
+data class PasskeyInfo(val relyingParty: String, val userName: String)
 data class EntryColors(val container: Int?, val content: Int?)
 enum class SyncNote { None, Updated, SourceMissing, SourceUnreadable }
 class OpenResult(val db: KeePassDatabase, val sync: SyncNote)
@@ -222,7 +226,7 @@ fun contrast(a: Color, b: Color): Float {
 
 fun readableOn(bg: Color): Color = if (contrast(Color.Black, bg) >= contrast(Color.White, bg)) Color.Black else Color.White
 
-fun resolveEntryColors(c: EntryColors?, defaultContainer: Color, defaultContent: Color, ): ResolvedColors {
+fun resolveEntryColors(c: EntryColors?, defaultContainer: Color, defaultContent: Color): ResolvedColors {
     val container = c?.container?.let { Color(it) } ?: defaultContainer
     val wanted = c?.content?.let { Color(it) } ?: if (c?.container != null) readableOn(container) else defaultContent
     val content = if (contrast(wanted, container) >= 3f) wanted else readableOn(container)

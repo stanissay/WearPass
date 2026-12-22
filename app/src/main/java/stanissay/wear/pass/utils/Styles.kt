@@ -84,6 +84,7 @@ val ShapesStyle = Shapes(
 )
 
 object UiConstants {
+    val BASE_SIZE_L = 48.dp
     val BASE_SIZE = 36.dp
     val BASE_SIZE_XXS = 8.dp
 

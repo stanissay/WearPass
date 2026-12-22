@@ -43,6 +43,7 @@
     <string name="attachments">Attachments</string>
     <string name="URL" translatable="false">URL</string>
     <string name="password">Password</string>
+    <string name="passkey">Passkey</string>
 
     <string name="delete_question">Delete vault?</string>
     <string name="delete">Delete</string>

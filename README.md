@@ -103,6 +103,7 @@ Kotlin, Jetpack Compose for Wear OS (Material 3), Navigation 3, [kotpass](https:
   - CC0: [paomedia/small-n-flat](https://github.com/paomedia/small-n-flat)
   - GPL-2+: [simple-icons/simple-icons](https://github.com/simple-icons/simple-icons/)
   - MIT: KeePassXC Team
+- **Google Material Icons**: icons sourced from Android Studio Vector Asset Studio (Clip Art), licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). See [Google Material Icons](https://github.com/google/material-design-icons).
 - **[kotpass](https://github.com/keemobile/kotpass)** (MIT license): KDBX reading.
 - **[KeePass](https://keepass.info/)** and **[KeePassXC](https://keepassxc.org/)**: KDBX format and icon set.
 

@@ -39,11 +39,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +64,7 @@ import stanissay.wear.pass.utils.MainText
 import stanissay.wear.pass.utils.PageTitle
 import stanissay.wear.pass.utils.Revealed
 import stanissay.wear.pass.utils.SubTitle
+import stanissay.wear.pass.utils.TagRow
 import stanissay.wear.pass.utils.UiConstants
 import stanissay.wear.pass.utils.resolveEntryColors
 import kotlin.time.Duration.Companion.milliseconds
@@ -75,7 +78,7 @@ fun GroupScreen(groupId: String?, onGroup: (String) -> Unit, onEntry: (String) -
         view?.let { v ->
             item { ListHeader { PageTitle(view.name) } }
             items(v.groups, key = { "g-${it.id}" }) { g ->
-                ClickableListItem(onClick = { onGroup(g.id) }) {
+                ClickableListItem(height = UiConstants.BASE_SIZE_L, onClick = { onGroup(g.id) }) {
                     Row(
                         modifier = Modifier.fillMaxSize()
                             .padding(UiConstants.paddingH),
@@ -92,6 +95,7 @@ fun GroupScreen(groupId: String?, onGroup: (String) -> Unit, onEntry: (String) -
                 val rc = e.colors?.let { c -> resolveEntryColors(c, MainColors.TRANSPARENT, MaterialTheme.colorScheme.primary) }
                 ClickableListItem(
                     containerColor = rc?.container,
+                    height = UiConstants.BASE_SIZE_L,
                     onClick = { onEntry(e.id) }
                 ) {
                     Row(
@@ -100,7 +104,7 @@ fun GroupScreen(groupId: String?, onGroup: (String) -> Unit, onEntry: (String) -
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(UiConstants.SPACE)
                     ) {
-                        EntryIcon(e.icon, e.title)
+                        EntryIcon(e.icon, e.title, hasPasskey = e.hasPasskey)
                         Column(
                             horizontalAlignment = Alignment.Start,
                             verticalArrangement = Arrangement.Center
@@ -113,6 +117,7 @@ fun GroupScreen(groupId: String?, onGroup: (String) -> Unit, onEntry: (String) -
                                 overflow = TextOverflow.Ellipsis,
                                 color = rc?.content?: MaterialTheme.colorScheme.secondary
                             )
+                            if (e.tags.isNotEmpty()) TagRow(e.tags)
                         }
                     }
                 }
@@ -145,13 +150,14 @@ fun EntryScreen(entryId: String) {
 
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         entry?.let { e ->
-            item { EntryIcon(e.icon, e.title) }
+            item { EntryIcon(e.icon, e.title, hasPasskey = e.passkey != null) }
             item {
                 ListHeader(
                     backgroundColor = rc?.container ?: MainColors.TRANSPARENT,
                     modifier = Modifier.clip(CircleShape)
                 ) { PageTitle(e.title, color = rc?.content) }
             }
+            if (entry.tags.isNotEmpty()) item { TagRow(entry.tags) }
             if (e.userName.isNotEmpty()) item { Field(stringResource(R.string.login), e.userName) }
             if (e.hasPassword) {
                 item {
@@ -162,9 +168,7 @@ fun EntryScreen(entryId: String) {
                                 entryId
                             )
                         }
-                    }) {
-                        if (shown) ColoredPassword(revealed!!.value) else MainText(stringResource(R.string.password))
-                    }
+                    }) { if (shown) ColoredPassword(revealed!!.value) else MainText(stringResource(R.string.password)) }
                 }
             }
             if (e.url.isNotEmpty()) item { Field(stringResource(R.string.URL), e.url) }
@@ -185,6 +189,11 @@ fun EntryScreen(entryId: String) {
                         }
                     }
                 }
+            }
+
+            entry.passkey?.let { pk ->
+                item { MainDivider() }
+                item { Field(stringResource(R.string.passkey), "${pk.relyingParty}\n${pk.userName}") }
             }
 
             if (entry.attachments.isNotEmpty()) {
@@ -208,7 +217,7 @@ private fun Field(label: String, value: String) {
 }
 
 @Composable
-fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hideDefaultKey: Boolean = false) {
+fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hideDefaultKey: Boolean = false, hasPasskey: Boolean = false) {
     val app = LocalContext.current.applicationContext as App
     val bitmap by produceState<ImageBitmap?>(null, icon) {
         value = withContext(Dispatchers.Default) {
@@ -221,25 +230,38 @@ fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hide
     val bmp = bitmap
 
     Box(
-        modifier = modifier.size(UiConstants.BUTTON_SIZE).clip(MaterialTheme.shapes.extraSmall),
-        contentAlignment = Alignment.Center
+        modifier = modifier.size(UiConstants.BUTTON_SIZE).clip(MaterialTheme.shapes.extraSmall)
     ) {
         if (bmp != null) {
             Image(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().align(Alignment.Center),
                 bitmap = bmp,
                 contentDescription = null,
                 contentScale = ContentScale.Fit
             )
         } else {
             Box(
-                modifier = modifier.fillMaxSize()
-                    .background(MaterialTheme.colorScheme.secondary)
-                    .clip(CircleShape),
+                modifier = modifier.fillMaxSize().align(Alignment.Center)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondary),
                 contentAlignment = Alignment.Center
             ) {
                 val letter = title?.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•"
                 MainText(letter, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if(hasPasskey) {
+            Box(
+                modifier = Modifier.size(UiConstants.BUTTON_SIZE_S).align(Alignment.BottomEnd)
+                    .background(color = MaterialTheme.colorScheme.secondary, shape = CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    modifier = Modifier.fillMaxSize().align(Alignment.Center),
+                    painter = painterResource(R.drawable.shield_24px),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

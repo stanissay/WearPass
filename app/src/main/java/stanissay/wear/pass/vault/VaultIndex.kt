@@ -31,6 +31,7 @@ import stanissay.wear.pass.utils.EntryView
 import stanissay.wear.pass.utils.GroupItem
 import stanissay.wear.pass.utils.GroupView
 import stanissay.wear.pass.utils.IconRef
+import stanissay.wear.pass.utils.PasskeyInfo
 import stanissay.wear.pass.utils.colors
 
 class VaultIndex(db: KeePassDatabase) {
@@ -68,11 +69,13 @@ class VaultIndex(db: KeePassDatabase) {
             entries = g.entries
                 .map {
                     EntryItem(
-                        it.uuid.toString(),
-                        it.text(DataConstants.TITLE),
-                        it.text(DataConstants.USER),
-                        it.iconRef(),
-                        it.colors()
+                        id = it.uuid.toString(),
+                        title = it.text(DataConstants.TITLE),
+                        userName = it.text(DataConstants.USER),
+                        icon = it.iconRef(),
+                        colors = it.colors(),
+                        tags = it.visibleTags(),
+                        hasPasskey = it.hasPasskey()
                     )
                 }.sortedBy { it.title.lowercase() },
             icon = g.iconRef(),
@@ -88,18 +91,20 @@ class VaultIndex(db: KeePassDatabase) {
             url = it.text(DataConstants.URL),
             notes = it.text(DataConstants.NOTES),
             icon = it.iconRef(),
+            colors = it.colors(),
             customFields = it.customFields(),
+            passkey = it.passkeyInfo(),
             attachments = it.binaries.map { b -> b.name }.filter { n -> n.isNotBlank() },
-            colors = it.colors()
+            tags = it.visibleTags()
         )
     }
 
     private fun Entry.customFields(): List<CustomField> =
         fields.entries
-            .filter { (name, _) ->
-                name !in DataConstants.STANDARD_FIELDS && !name.startsWith("KPH: ")
+            .filter { [name, _] ->
+                name !in DataConstants.STANDARD_FIELDS && !name.startsWith("KPH: ") && !name.startsWith(DataConstants.PASSKEY_PREFIX)
             }
-            .map { (name, value) ->
+            .map { [name, value] ->
                 val protected = value is EntryValue.Encrypted
                 CustomField(name, if (protected) null else value.content, protected)
             }
@@ -138,8 +143,7 @@ class VaultIndex(db: KeePassDatabase) {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
     }
 
-    private fun Entry.matchesApp(pkg: String) =
-        text(DataConstants.URL).trim().equals("androidapp://$pkg", ignoreCase = true)
+    private fun Entry.matchesApp(pkg: String) = text(DataConstants.URL).trim().equals("androidapp://$pkg", ignoreCase = true)
 
     fun entriesForApp(pkg: String): List<EntryItem> =
         entries.values
@@ -155,4 +159,8 @@ class VaultIndex(db: KeePassDatabase) {
             .sortedBy { it.title.lowercase() }
 
     fun matchesApp(id: String, pkg: String): Boolean = entries[id]?.matchesApp(pkg) == true
+
+    private fun Entry.hasPasskey(): Boolean = fields.entries.any { [name, _] -> name == DataConstants.PK_KEY || name == DataConstants.PK_CRED }
+    private fun Entry.passkeyInfo(): PasskeyInfo? = if (hasPasskey()) PasskeyInfo(text(DataConstants.PK_RP), text(DataConstants.PK_USER)) else null
+    private fun Entry.visibleTags(): List<String> = tags.map { it.trim() }.filter { it.isNotEmpty() }
 }
