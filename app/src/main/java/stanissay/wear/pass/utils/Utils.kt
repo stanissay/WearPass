@@ -21,18 +21,26 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.NavKey
 import app.keemobile.kotpass.database.KeePassDatabase
 import app.keemobile.kotpass.models.Entry
 import kotlinx.serialization.Serializable
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -40,6 +48,12 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import androidx.core.net.toUri
+import kotlinx.coroutines.delay
+import stanissay.wear.pass.App
+import kotlin.time.Duration.Companion.milliseconds
 
 // Navigation
 @Serializable data object FileBrowserKey : NavKey
@@ -132,14 +146,14 @@ data class GroupItem(
 data class EntryItem(
     val id: String, val title: String,
     val userName: String, val icon: IconRef, val colors: EntryColors? = null,
-    val tags: List<String> = emptyList(), val hasPasskey: Boolean = false
+    val tags: List<String> = emptyList(), val hasPasskey: Boolean = false, val hasOtp: Boolean = false
 )
 data class EntryView(
     val id: String, val title: String, val userName: String,
     val hasPassword: Boolean, val url: String, val notes: String,
     val icon: IconRef, val colors: EntryColors? = null,
     val customFields: List<CustomField>, val passkey: PasskeyInfo? = null, val attachments: List<String>,
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(), val hasOtp: Boolean = false
 )
 data class GroupView(
     val id: String, val name: String,
@@ -168,6 +182,88 @@ class BuiltInIcons(private val context: Context) {
         return bmp
     }
 }
+class TotpParams(
+    val secret: ByteArray,
+    val digits: Int = 6,
+    val period: Int = 30,
+    val algorithm: String = "HmacSHA1",
+    val steam: Boolean = false,
+)
+object Totp {
+    fun parse(otp: String?, seed: String?, settings: String?): TotpParams? {
+        val o = otp?.trim().orEmpty()
+        if (o.startsWith("otpauth://", ignoreCase = true)) return parseUri(o)
+        if (o.isNotEmpty()) return base32(o)?.let { TotpParams(it) }
+
+        val s = seed?.trim().orEmpty()
+        if (s.isEmpty()) return null
+        val secret = base32(s) ?: return null
+        val parts = settings.orEmpty().trim().split(';')
+        val period = parts.getOrNull(0)?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 30
+        val len = parts.getOrNull(1)?.trim()
+        val steam = len.equals("S", ignoreCase = true)
+        val digits = if (steam) 5 else len?.toIntOrNull()?.takeIf { it in 5..10 } ?: 6
+        return TotpParams(secret, digits, period, "HmacSHA1", steam)
+    }
+
+    private fun parseUri(s: String): TotpParams? {
+        val uri = s.toUri()
+        if (!uri.host.equals("totp", ignoreCase = true)) return null
+        val secret = base32(uri.getQueryParameter("secret") ?: return null) ?: return null
+        val steam = uri.getQueryParameter("encoder").equals("steam", ignoreCase = true)
+        val digits = if (steam) 5
+        else uri.getQueryParameter("digits")?.toIntOrNull()?.takeIf { it in 5..10 } ?: 6
+        val period = uri.getQueryParameter("period")?.toIntOrNull()?.takeIf { it > 0 } ?: 30
+        val algo = when (uri.getQueryParameter("algorithm")?.uppercase()) {
+            "SHA256" -> "HmacSHA256"
+            "SHA512" -> "HmacSHA512"
+            else -> "HmacSHA1"
+        }
+        return TotpParams(secret, digits, period, algo, steam)
+    }
+
+    fun counter(nowMillis: Long, period: Int): Long = nowMillis / 1000 / period
+
+    fun code(p: TotpParams, counter: Long): String {
+        val msg = ByteBuffer.allocate(8).putLong(counter).array()
+        val mac = Mac.getInstance(p.algorithm).apply { init(SecretKeySpec(p.secret, p.algorithm)) }
+        val h = mac.doFinal(msg)
+        val off = h.last().toInt() and 0x0F
+        var bin = ((h[off].toInt() and 0x7F) shl 24) or
+                ((h[off + 1].toInt() and 0xFF) shl 16) or
+                ((h[off + 2].toInt() and 0xFF) shl 8) or
+                (h[off + 3].toInt() and 0xFF)
+
+        if (p.steam) {
+            val sb = StringBuilder()
+            repeat(5) { sb.append(DataConstants.STEAM_ALPHABET[bin % 26]); bin /= 26 }
+            return sb.toString()
+        }
+        var mod = 1L
+        repeat(p.digits) { mod *= 10 }
+        return (bin.toLong() % mod).toString().padStart(p.digits, '0')
+    }
+
+    private fun base32(input: String): ByteArray? {
+        val clean = input.uppercase().filter { it != ' ' && it != '-' && it != '=' }
+        if (clean.isEmpty()) return null
+        val out = ByteArrayOutputStream()
+        var buffer = 0
+        var bits = 0
+        for (c in clean) {
+            val v = DataConstants.B32.indexOf(c)
+            if (v < 0) return null
+            buffer = (buffer shl 5) or v
+            bits += 5
+            if (bits >= 8) {
+                out.write((buffer shr (bits - 8)) and 0xFF)
+                bits -= 8
+                buffer = buffer and ((1 shl bits) - 1)
+            }
+        }
+        return out.toByteArray().takeIf { it.isNotEmpty() }
+    }
+}
 
 
     // Classes and functions
@@ -190,6 +286,57 @@ class DialHaptics(private val view: View) {
 
 @Immutable
 class ResolvedColors(val container: Color, val content: Color)
+
+@Immutable
+class OtpTick(val code: String, val left: Int, val counter: Long)
+
+@Stable
+class OtpState internal constructor(private val load: () -> TotpParams?) {
+    var params by mutableStateOf<TotpParams?>(null)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+
+    val visible get() = params != null
+
+    fun show() {
+        val loaded = load()
+        failed = loaded == null
+        params = loaded
+    }
+
+    fun hide() { params = null }
+
+    fun toggle() = if (visible) hide() else show()
+
+    internal fun clearFailed() { failed = false }
+}
+
+@Composable
+fun rememberOtpState(entryId: String): OtpState {
+    val session = (LocalContext.current.applicationContext as App).session
+    val ambient = LocalAmbient.current
+    val state = remember(entryId) { OtpState { session.index?.totpParams(entryId) } }
+
+    DisposableEffect(state.params) {
+        val p = state.params
+        onDispose { p?.secret?.fill(0) }
+    }
+    LaunchedEffect(ambient) { if (ambient) state.hide() }
+    LaunchedEffect(state.params) {
+        if (state.params != null) {
+            delay(DataConstants.OTP_VISIBLE_MS.milliseconds)
+            state.hide()
+        }
+    }
+    LaunchedEffect(state.failed) {
+        if (state.failed) {
+            delay(2_000.milliseconds)
+            state.clearFailed()
+        }
+    }
+    return state
+}
 
 fun CharArray.toUtf8(): ByteArray {
     val bb = Charsets.UTF_8.encode(CharBuffer.wrap(this))
@@ -253,6 +400,15 @@ fun sha256(f: File): ByteArray {
     }
     return md.digest()
 }
+
+fun otpTick(p: TotpParams, nowMillis: Long, prev: OtpTick?): OtpTick {
+    val counter = Totp.counter(nowMillis, p.period)
+    val code = if (prev != null && prev.counter == counter) prev.code
+    else formatOtp(Totp.code(p, counter), p)
+    return OtpTick(code, p.period - ((nowMillis / 1000) % p.period).toInt(), counter)
+}
+
+private fun formatOtp(code: String, p: TotpParams): String = if (p.steam) code else code.chunked(if (code.length % 3 == 0) 3 else 4).joinToString(" ")
 
 @SuppressLint("WearRecents")
 fun openCredentialSettings(context: Context) {

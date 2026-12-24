@@ -51,6 +51,11 @@ object DataConstants {
     const val PASSWORD = "Password"
     const val URL = "URL"
     const val NOTES = "Notes"
+    const val OTP = "otp"
+    const val TOTP_SEED = "TOTP Seed"
+    const val TOTP_SETTINGS = "TOTP Settings"
+    const val STEAM_ALPHABET = "23456789BCDFGHJKMNPQRTVWXY"
+    const val B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
     val STANDARD_FIELDS = setOf(TITLE, USER, PASSWORD, URL, NOTES)
     const val EXTRA_ENTRY_ID = "entry_id"
     const val PASSKEY_PREFIX = "KPEX_PASSKEY_"
@@ -59,6 +64,7 @@ object DataConstants {
     const val PK_KEY = "KPEX_PASSKEY_PRIVATE_KEY_PEM"
     const val PK_CRED = "KPEX_PASSKEY_CREDENTIAL_ID"
     const val PASSWORD_VISIBLE_MS = 15_000L
+    const val OTP_VISIBLE_MS = 60_000L
     val SWIPE_THRESHOLD = 72.dp
     const val TWO_PI = (2.0 * Math.PI).toFloat()
     const val STEP_RAD = TWO_PI / 10f

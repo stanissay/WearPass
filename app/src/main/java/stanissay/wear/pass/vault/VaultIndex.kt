@@ -32,6 +32,8 @@ import stanissay.wear.pass.utils.GroupItem
 import stanissay.wear.pass.utils.GroupView
 import stanissay.wear.pass.utils.IconRef
 import stanissay.wear.pass.utils.PasskeyInfo
+import stanissay.wear.pass.utils.Totp
+import stanissay.wear.pass.utils.TotpParams
 import stanissay.wear.pass.utils.colors
 
 class VaultIndex(db: KeePassDatabase) {
@@ -75,7 +77,8 @@ class VaultIndex(db: KeePassDatabase) {
                         icon = it.iconRef(),
                         colors = it.colors(),
                         tags = it.visibleTags(),
-                        hasPasskey = it.hasPasskey()
+                        hasPasskey = it.hasPasskey(),
+                        hasOtp = it.hasOtp()
                     )
                 }.sortedBy { it.title.lowercase() },
             icon = g.iconRef(),
@@ -95,14 +98,16 @@ class VaultIndex(db: KeePassDatabase) {
             customFields = it.customFields(),
             passkey = it.passkeyInfo(),
             attachments = it.binaries.map { b -> b.name }.filter { n -> n.isNotBlank() },
-            tags = it.visibleTags()
+            tags = it.visibleTags(),
+            hasOtp = it.hasOtp()
         )
     }
 
     private fun Entry.customFields(): List<CustomField> =
         fields.entries
             .filter { [name, _] ->
-                name !in DataConstants.STANDARD_FIELDS && !name.startsWith("KPH: ") && !name.startsWith(DataConstants.PASSKEY_PREFIX)
+                name !in DataConstants.STANDARD_FIELDS && !name.startsWith("KPH: ") && !name.startsWith(DataConstants.PASSKEY_PREFIX) &&
+                        !name.equals(DataConstants.OTP, true) && name != DataConstants.TOTP_SEED && name != DataConstants.TOTP_SETTINGS
             }
             .map { [name, value] ->
                 val protected = value is EntryValue.Encrypted
@@ -163,4 +168,11 @@ class VaultIndex(db: KeePassDatabase) {
     private fun Entry.hasPasskey(): Boolean = fields.entries.any { [name, _] -> name == DataConstants.PK_KEY || name == DataConstants.PK_CRED }
     private fun Entry.passkeyInfo(): PasskeyInfo? = if (hasPasskey()) PasskeyInfo(text(DataConstants.PK_RP), text(DataConstants.PK_USER)) else null
     private fun Entry.visibleTags(): List<String> = tags.map { it.trim() }.filter { it.isNotEmpty() }
+    private fun Entry.hasOtp(): Boolean = fields.entries.any { [name, _] -> name.equals(DataConstants.OTP, true) || name == DataConstants.TOTP_SEED }
+
+    fun totpParams(id: String): TotpParams? {
+        val e = entries[id] ?: return null
+        fun field(name: String) = e.fields.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.content
+        return Totp.parse(field(DataConstants.OTP), field(DataConstants.TOTP_SEED), field(DataConstants.TOTP_SETTINGS))
+    }
 }

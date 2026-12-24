@@ -15,6 +15,7 @@
 
 package stanissay.wear.pass.vault
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,11 +37,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -61,11 +68,15 @@ import stanissay.wear.pass.utils.LocalAmbient
 import stanissay.wear.pass.utils.MainColors
 import stanissay.wear.pass.utils.MainDivider
 import stanissay.wear.pass.utils.MainText
+import stanissay.wear.pass.utils.OtpTick
 import stanissay.wear.pass.utils.PageTitle
 import stanissay.wear.pass.utils.Revealed
 import stanissay.wear.pass.utils.SubTitle
 import stanissay.wear.pass.utils.TagRow
+import stanissay.wear.pass.utils.TotpParams
 import stanissay.wear.pass.utils.UiConstants
+import stanissay.wear.pass.utils.otpTick
+import stanissay.wear.pass.utils.rememberOtpState
 import stanissay.wear.pass.utils.resolveEntryColors
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -80,7 +91,8 @@ fun GroupScreen(groupId: String?, onGroup: (String) -> Unit, onEntry: (String) -
             items(v.groups, key = { "g-${it.id}" }) { g ->
                 ClickableListItem(height = UiConstants.BASE_SIZE_L, onClick = { onGroup(g.id) }) {
                     Row(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
                             .padding(UiConstants.paddingH),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(UiConstants.SPACE)
@@ -93,10 +105,14 @@ fun GroupScreen(groupId: String?, onGroup: (String) -> Unit, onEntry: (String) -
             }
             items(v.entries, key = { "e-${it.id}" }) { e ->
                 val rc = e.colors?.let { c -> resolveEntryColors(c, MainColors.TRANSPARENT, MaterialTheme.colorScheme.primary) }
+                val otp = if (e.hasOtp) rememberOtpState(e.id) else null
+                val p = otp?.params
+                val accent = rc?.content ?: MaterialTheme.colorScheme.primary
                 ClickableListItem(
                     containerColor = rc?.container,
                     height = UiConstants.BASE_SIZE_L,
-                    onClick = { onEntry(e.id) }
+                    onClick = { onEntry(e.id) },
+                    onLongClick = { otp?.toggle() }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize()
@@ -104,20 +120,29 @@ fun GroupScreen(groupId: String?, onGroup: (String) -> Unit, onEntry: (String) -
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(UiConstants.SPACE)
                     ) {
-                        EntryIcon(e.icon, e.title, hasPasskey = e.hasPasskey)
-                        Column(
-                            horizontalAlignment = Alignment.Start,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            SubTitle(e.title.ifEmpty { stringResource(R.string.unnamed) },
-                                color = rc?.content)
-                            if (e.userName.isNotEmpty()) MainText(
-                                text = e.userName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = rc?.content?: MaterialTheme.colorScheme.secondary
+                        EntryIcon(e.icon, e.title, hasPasskey = e.hasPasskey, hasOtp = e.hasOtp)
+                        when {
+                            p != null -> OtpDisplay(
+                                p = p,
+                                color = accent,
+                                track = accent.copy(alpha = 0.25f),
+                                modifier = Modifier.weight(1f),
+                                inMainList = true
                             )
-                            if (e.tags.isNotEmpty()) TagRow(e.tags)
+                            otp?.failed == true -> Box(Modifier.weight(1f)) { MainText(stringResource(R.string.totp_error)) }
+                            else -> Column(
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                SubTitle(e.title.ifEmpty { stringResource(R.string.unnamed) }, color = rc?.content)
+                                if (e.userName.isNotEmpty()) MainText(
+                                    text = e.userName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = rc?.content?: MaterialTheme.colorScheme.secondary
+                                )
+                                if (e.tags.isNotEmpty()) TagRow(e.tags)
+                            }
                         }
                     }
                 }
@@ -150,7 +175,7 @@ fun EntryScreen(entryId: String) {
 
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         entry?.let { e ->
-            item { EntryIcon(e.icon, e.title, hasPasskey = e.passkey != null) }
+            item { EntryIcon(e.icon, e.title, hasPasskey = e.passkey != null, hasOtp = e.hasOtp) }
             item {
                 ListHeader(
                     backgroundColor = rc?.container ?: MainColors.TRANSPARENT,
@@ -171,6 +196,7 @@ fun EntryScreen(entryId: String) {
                     }) { if (shown) ColoredPassword(revealed!!.value) else MainText(stringResource(R.string.password)) }
                 }
             }
+            if (entry.hasOtp) item { OtpField(entryId) }
             if (e.url.isNotEmpty()) item { Field(stringResource(R.string.URL), e.url) }
             if (e.notes.isNotEmpty()) item { Field(stringResource(R.string.notes), e.notes) }
 
@@ -217,7 +243,7 @@ private fun Field(label: String, value: String) {
 }
 
 @Composable
-fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hideDefaultKey: Boolean = false, hasPasskey: Boolean = false) {
+fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hideDefaultKey: Boolean = false, hasPasskey: Boolean = false, hasOtp: Boolean = false) {
     val app = LocalContext.current.applicationContext as App
     val bitmap by produceState<ImageBitmap?>(null, icon) {
         value = withContext(Dispatchers.Default) {
@@ -230,7 +256,8 @@ fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hide
     val bmp = bitmap
 
     Box(
-        modifier = modifier.size(UiConstants.BUTTON_SIZE).clip(MaterialTheme.shapes.extraSmall)
+        modifier = modifier.size(UiConstants.BUTTON_SIZE)
+            .clip(MaterialTheme.shapes.extraSmall)
     ) {
         if (bmp != null) {
             Image(
@@ -252,7 +279,7 @@ fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hide
         }
         if(hasPasskey) {
             Box(
-                modifier = Modifier.size(UiConstants.BUTTON_SIZE_S).align(Alignment.BottomEnd)
+                modifier = Modifier.size(UiConstants.BASE_SIZE_XS).align(Alignment.BottomEnd)
                     .background(color = MaterialTheme.colorScheme.secondary, shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -264,5 +291,99 @@ fun EntryIcon(icon: IconRef, title: String?, modifier: Modifier = Modifier, hide
                 )
             }
         }
+        if(hasOtp) {
+            Box(
+                modifier = Modifier.size(UiConstants.BASE_SIZE_XS).align(Alignment.BottomStart)
+                    .background(color = MaterialTheme.colorScheme.secondary, shape = CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    modifier = Modifier.fillMaxSize().align(Alignment.Center),
+                    painter = painterResource(R.drawable.timer_24px),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun OtpField(entryId: String) {
+    val otp = rememberOtpState(entryId)
+    ClickableListItem(onClick = otp::toggle) {
+        val p = otp.params
+        when {
+            p != null -> OtpDisplay(p)
+            otp.failed -> MainText(stringResource(R.string.totp_error))
+            else -> MainText(stringResource(R.string.totp))
+        }
+    }
+}
+
+@Composable
+fun OtpDisplay(
+    p: TotpParams,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    track: Color = MaterialTheme.colorScheme.secondary,
+    inMainList: Boolean = false
+) {
+    val initial = remember(p) { otpTick(p, System.currentTimeMillis(), null) }
+    val tick by produceState(initial, p) {
+        while (true) {
+            delay((1_000L - System.currentTimeMillis() % 1_000L).milliseconds)
+            value = otpTick(p, System.currentTimeMillis(), value)
+        }
+    }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        OtpCode(
+            tick = tick,
+            color = color,
+            modifier = Modifier.align(if(inMainList) Alignment.CenterStart else Alignment.Center)
+        )
+        OtpTimer(
+            left = tick.left,
+            period = p.period,
+            color = color,
+            track = track,
+            modifier = Modifier.align(if(inMainList) Alignment.CenterEnd else Alignment.CenterStart).size(UiConstants.BASE_SIZE)
+                .padding(UiConstants.SPACE)
+        )
+    }
+}
+
+@Composable
+fun OtpCode(tick: OtpTick, color: Color, modifier: Modifier = Modifier) {
+    MainText(
+        modifier = modifier,
+        text = tick.code,
+        color = color,
+        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace)
+    )
+}
+
+@Composable
+private fun OtpTimer(left: Int, period: Int, color: Color, track: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = Stroke(width = UiConstants.THICKNESS.toPx(), cap = StrokeCap.Round)
+            val inset = stroke.width / 2f
+            val topLeft = Offset(inset, inset)
+            val arc = Size(size.width - stroke.width, size.height - stroke.width)
+            drawArc(
+                color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false,
+                topLeft = topLeft, size = arc, style = stroke,
+            )
+            drawArc(
+                color = color, startAngle = -90f, sweepAngle = 360f * left / period, useCenter = false,
+                topLeft = topLeft, size = arc, style = stroke,
+            )
+        }
+        MainText("$left", color = color, style = MaterialTheme.typography.labelMedium)
     }
 }

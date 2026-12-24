@@ -41,6 +41,7 @@
     <string name="attachments">Attachments</string>
     <string name="password">Password</string>
     <string name="passkey">Passkey</string>
+    <string name="totp_error">TOTP Error</string>
 
     <string name="delete_question">Delete vault?</string>
     <string name="delete">Delete</string>

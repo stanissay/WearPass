@@ -184,13 +184,15 @@ fun ClickableListItem(
     containerColor: Color? = null,
     height: Dp = UiConstants.BASE_SIZE,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     ClickableBox(
         modifier = modifier.fillMaxWidth().height(height),
         background = containerColor?: MainColors.TRANSPARENT,
         borderColor = MaterialTheme.colorScheme.secondary,
-        onClick = onClick
+        onClick = onClick,
+        onLongClick = onLongClick
     ) { content() }
 }
 
