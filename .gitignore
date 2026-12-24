@@ -14,5 +14,4 @@
 .cxx
 local.properties
 /.idea/
-/app/release/output-metadata.json
-/app/release/WearPass-1.7-release.apk
+/app/release/
